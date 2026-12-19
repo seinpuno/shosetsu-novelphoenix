@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.0.1","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.2","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -12,31 +12,38 @@ local function expandURL(url)
 end
 
 local function parseListings(doc)
-    -- Adjust selectors if the site uses different card/link/image markup
-    return map(doc:select("article, .novel-item, .list-novel .row, a[href*='/novel']"), function(el)
+    local novels = {}
+    local seen = {}
+    local nodes = doc:select("article, .novel-item, .list-novel .row, a[href*='/novel']")
+
+    for i = 0, nodes:size() - 1 do
+        local el = nodes:get(i)
         local link = el:tagName() == "a" and el or el:selectFirst("h3 a, h2 a, .title a, a")
-        local img = el:selectFirst("img")
-        if not link then return nil end
+        if link then
+            local href = link:attr("href")
+            if href and href ~= "" and not seen[href] then
+                local title = link:attr("title")
+                if not title or title == "" then
+                    title = link:text()
+                end
+                if title and title ~= "" then
+                    local img = el:selectFirst("img")
+                    local dataSrc = img and img:attr("data-src") or ""
+                    local src = img and img:attr("src") or ""
+                    local cover = dataSrc ~= "" and dataSrc or src
 
-        local href = link:attr("href")
-        if not href or href == "" then return nil end
-
-        local title = link:attr("title")
-        if not title or title == "" then
-            title = link:text()
+                    seen[href] = true
+                    table.insert(novels, Novel {
+                        title = title,
+                        link = shrinkURL(href),
+                        imageURL = cover ~= "" and expandURL(cover) or ""
+                    })
+                end
+            end
         end
-        if not title or title == "" then return nil end
+    end
 
-        local dataSrc = img and img:attr("data-src") or ""
-        local src = img and img:attr("src") or ""
-        local cover = dataSrc ~= "" and dataSrc or src
-
-        return Novel {
-            title = title,
-            link = shrinkURL(href),
-            imageURL = cover ~= "" and expandURL(cover) or ""
-        }
-    end)
+    return AsList(novels)
 end
 
 local function getListing(data)
