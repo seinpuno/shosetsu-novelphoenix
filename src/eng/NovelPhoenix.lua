@@ -1,43 +1,82 @@
--- {"id":984321,"ver":"1.0.3","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.5","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
+local function trim(s)
+    if not s then return "" end
+    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 local function shrinkURL(url)
-    return url:gsub("^.-novelphoenix%.com", "")
+    if not url then return "" end
+    return url:gsub("^https?://[^/]+", "")
 end
 
 local function expandURL(url)
+    if not url or url == "" then return "" end
     if url:sub(1, 4) == "http" then return url end
+    if url:sub(1, 2) == "//" then return "https:" .. url end
+    if url:sub(1, 1) ~= "/" then url = "/" .. url end
     return baseURL .. url
+end
+
+local function isValidCover(url)
+    if not url or url == "" then return false end
+    local lower = url:lower()
+    if lower:find("data:image") == 1 then return false end
+    if lower:find("favicon") or lower:find("logo") or lower:find("placeholder") then return false end
+    return true
+end
+
+local function pickCover(container)
+    if not container then return "" end
+    local imgs = container:select("img")
+    for i = 0, imgs:size() - 1 do
+        local img = imgs:get(i)
+        local srcset = img:attr("srcset")
+        local candidates = {
+            img:attr("data-src"),
+            img:attr("data-lazy-src"),
+            (srcset and srcset ~= "") and srcset:match("([^,%s]+)") or "",
+            img:attr("src")
+        }
+        for _, c in ipairs(candidates) do
+            local url = expandURL(trim(c))
+            if isValidCover(url) then
+                return url
+            end
+        end
+    end
+    return ""
 end
 
 local function parseListings(doc)
     local novels = {}
     local seen = {}
-    local nodes = doc:select("article, .novel-item, .list-novel .row, a[href*='/novel/']")
+    local nodes = doc:select("a[href*='/novel/']")
 
     for i = 0, nodes:size() - 1 do
-        local el = nodes:get(i)
-        local link = el:tagName() == "a" and el or el:selectFirst("h3 a, h2 a, .title a, a[href*='/novel/']")
-        if link then
-            local href = link:attr("href")
-            if href and href ~= "" and not seen[href] then
-                local title = link:attr("title")
-                if not title or title == "" then
-                    local titleEl = el:selectFirst("h3, h2, h4, .title, .novel-title")
-                    title = titleEl and titleEl:text() or link:text()
-                end
-                if title and title ~= "" then
-                    local img = el:selectFirst("img")
-                    local dataSrc = img and img:attr("data-src") or ""
-                    local src = img and img:attr("src") or ""
-                    local cover = dataSrc ~= "" and dataSrc or src
+        local a = nodes:get(i)
+        local href = trim(a:attr("href"))
+        if href ~= "" and not href:find("/chapter") then
+            local key = shrinkURL(href)
+            if not seen[key] then
+                local titleEl = a:selectFirst("h1, h2, h3, h4, .title, .novel-title")
+                local title = trim(titleEl and titleEl:text() or (a:attr("title") ~= "" and a:attr("title") or a:text()))
+                title = title:gsub("^%d+%s+", "")
 
-                    seen[href] = true
+                if title ~= "" and #title > 1 then
+                    seen[key] = true
+                    local parent = a:parent()
+                    local cover = pickCover(a)
+                    if cover == "" and parent then
+                        cover = pickCover(parent)
+                    end
+
                     table.insert(novels, Novel {
                         title = title,
-                        link = shrinkURL(href),
-                        imageURL = cover ~= "" and expandURL(cover) or ""
+                        link = key,
+                        imageURL = cover
                     })
                 end
             end
@@ -55,48 +94,94 @@ local function getListing(data)
 end
 
 local function search(data)
-    local query = data[QUERY] or ""
+    local query = trim(data[QUERY] or "")
     local page = data[PAGE] or 1
-    local url = baseURL .. "/?s=" .. query:gsub(" ", "+") .. "&page=" .. page
+    local url = baseURL .. "/?s=" .. query:gsub("%s+", "+") .. "&page=" .. page
     local doc = GETDocument(url)
     return parseListings(doc)
 end
 
 local function parseNovel(novelURL, loadChapters)
-    local doc = GETDocument(expandURL(novelURL))
+    local fullURL = expandURL(novelURL):gsub("/+$", "")
+    local doc = GETDocument(fullURL)
 
-    local title = doc:selectFirst("h1, .novel-title, .entry-title")
-    local img = doc:selectFirst(".novel-cover img, .summary_image img, .wp-post-image, img")
-    local desc = doc:selectFirst(".summary, .description, .synopsis, .entry-content p")
+    local h1 = doc:selectFirst("h1, .novel-title, .entry-title")
+    local title = trim(h1 and h1:text() or "Unknown Title")
 
-    local dataSrc = img and img:attr("data-src") or ""
-    local src = img and img:attr("src") or ""
-    local cover = dataSrc ~= "" and dataSrc or src
+    local cover = pickCover(doc:selectFirst(".novel-cover, .cover, .summary_image, main"))
+    if cover == "" then
+        cover = pickCover(doc)
+    end
+
+    local descEl = doc:selectFirst(".summary, .description, .synopsis, [class*='synopsis'], [class*='summary']")
+    local desc = trim(descEl and descEl:text() or "")
+    desc = desc:gsub("^Summary%s+", "")
 
     local info = NovelInfo {
-        title = title and title:text() or "Unknown Title",
-        imageURL = cover ~= "" and expandURL(cover) or "",
-        description = desc and desc:text() or ""
+        title = title,
+        imageURL = cover,
+        description = desc
     }
 
     if loadChapters then
         local chapters = {}
         local seen = {}
-        local order = 1
-        local chNodes = doc:select("a[href*='/chapter'], .chapter-list a, .wp-manga-chapter a, #chapterlist a, .eplister a")
+        local page = 1
+        local maxPages = 100
 
-        for i = 0, chNodes:size() - 1 do
-            local ch = chNodes:get(i)
-            local href = ch:attr("href")
-            if href and href ~= "" and not seen[href] then
-                seen[href] = true
-                table.insert(chapters, NovelChapter {
-                    order = order,
-                    title = ch:text(),
-                    link = shrinkURL(href)
-                })
-                order = order + 1
+        while page <= maxPages do
+            local chURL = fullURL .. "/chapters"
+            if page > 1 then
+                chURL = chURL .. "?page=" .. page
             end
+
+            local chDoc = GETDocument(chURL)
+            local chNodes = chDoc:select("ul.chapter-list li a")
+            local addedOnPage = 0
+
+            for i = 0, chNodes:size() - 1 do
+                local a = chNodes:get(i)
+                local href = trim(a:attr("href"))
+                local key = shrinkURL(href)
+
+                if key ~= "" and not seen[key] then
+                    seen[key] = true
+                    local noEl = a:selectFirst("span.chapter-no")
+                    local titleEl = a:selectFirst("strong.chapter-title")
+                    local noText = trim(noEl and noEl:text() or "")
+                    local titleText = trim(titleEl and titleEl:text() or "")
+
+                    local chTitle = ""
+                    if noText ~= "" and titleText ~= "" then
+                        chTitle = noText .. " " .. titleText
+                    elseif noText ~= "" then
+                        chTitle = noText
+                    elseif titleText ~= "" then
+                        chTitle = titleText
+                    else
+                        chTitle = trim(a:text())
+                    end
+
+                    table.insert(chapters, NovelChapter {
+                        order = #chapters + 1,
+                        title = chTitle ~= "" and chTitle or ("Chapter " .. (#chapters + 1)),
+                        link = key
+                    })
+                    addedOnPage = addedOnPage + 1
+                end
+            end
+
+            if addedOnPage == 0 then
+                break
+            end
+
+            -- Check if there is a link to the next page
+            local nextLink = chDoc:selectFirst("a[rel='next'], a[href*='page=" .. (page + 1) .. "']")
+            if not nextLink then
+                break
+            end
+
+            page = page + 1
         end
 
         info:setChapters(AsList(chapters))
@@ -107,10 +192,15 @@ end
 
 local function getPassage(chapterURL)
     local doc = GETDocument(expandURL(chapterURL))
-    local content = doc:selectFirst(".chapter-content, .reading-content, .entry-content, #chapter-content, article, main")
-    if not content then return "Chapter content not found." end
+    local content = doc:selectFirst(".chapter-content, #chapter-container, .reading-content, #chapter-content, article .content, main article")
+    if not content then
+        content = doc:selectFirst("main, article")
+    end
+    if not content then
+        return "Chapter content not found."
+    end
 
-    content:select("script, style, .ads, .advertisement, .sharedaddy, nav, header, footer"):remove()
+    content:select("script, style, noscript, nav, header, footer, iframe, .ads, .advertisement, .comments"):remove()
     return pageOfElem(content, true)
 end
 
