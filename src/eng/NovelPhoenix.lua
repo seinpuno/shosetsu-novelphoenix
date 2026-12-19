@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.0.0","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.1","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -12,23 +12,36 @@ local function expandURL(url)
 end
 
 local function parseListings(doc)
-    -- Adjust ".item" / "article" if the site uses different card classes
-    return map(doc:select("article, .novel-item, .list-novel .row"), function(el)
-        local link = el:selectFirst("h3 a, h2 a, .title a, a")
+    -- Adjust selectors if the site uses different card/link/image markup
+    return map(doc:select("article, .novel-item, .list-novel .row, a[href*='/novel']"), function(el)
+        local link = el:tagName() == "a" and el or el:selectFirst("h3 a, h2 a, .title a, a")
         local img = el:selectFirst("img")
         if not link then return nil end
 
+        local href = link:attr("href")
+        if not href or href == "" then return nil end
+
+        local title = link:attr("title")
+        if not title or title == "" then
+            title = link:text()
+        end
+        if not title or title == "" then return nil end
+
+        local dataSrc = img and img:attr("data-src") or ""
+        local src = img and img:attr("src") or ""
+        local cover = dataSrc ~= "" and dataSrc or src
+
         return Novel {
-            title = link:text(),
-            link = shrinkURL(link:attr("href")),
-            imageURL = img and expandURL(img:attr("data-src") ~= "" and img:attr("data-src") or img:attr("src")) or ""
+            title = title,
+            link = shrinkURL(href),
+            imageURL = cover ~= "" and expandURL(cover) or ""
         }
     end)
 end
 
 local function getListing(data)
     local page = data[PAGE] or 1
-    local url = page == 1 and baseURL .. "/novels/" or (baseURL .. "/novels/page/" .. page .. "/")
+    local url = page == 1 and (baseURL .. "/") or (baseURL .. "/?page=" .. page)
     local doc = GETDocument(url)
     return parseListings(doc)
 end
@@ -36,7 +49,7 @@ end
 local function search(data)
     local query = data[QUERY] or ""
     local page = data[PAGE] or 1
-    local url = baseURL .. "/page/" .. page .. "/?s=" .. query:gsub(" ", "+")
+    local url = baseURL .. "/?s=" .. query:gsub(" ", "+") .. "&page=" .. page
     local doc = GETDocument(url)
     return parseListings(doc)
 end
@@ -45,19 +58,22 @@ local function parseNovel(novelURL, loadChapters)
     local doc = GETDocument(expandURL(novelURL))
 
     local title = doc:selectFirst("h1, .novel-title, .entry-title")
-    local img = doc:selectFirst(".novel-cover img, .summary_image img, .wp-post-image")
+    local img = doc:selectFirst(".novel-cover img, .summary_image img, .wp-post-image, img")
     local desc = doc:selectFirst(".summary, .description, .entry-content p")
+
+    local dataSrc = img and img:attr("data-src") or ""
+    local src = img and img:attr("src") or ""
+    local cover = dataSrc ~= "" and dataSrc or src
 
     local info = NovelInfo {
         title = title and title:text() or "Unknown Title",
-        imageURL = img and expandURL(img:attr("data-src") ~= "" and img:attr("data-src") or img:attr("src")) or "",
+        imageURL = cover ~= "" and expandURL(cover) or "",
         description = desc and desc:text() or ""
     }
 
     if loadChapters then
         local chapters = {}
         local order = 1
-        -- Adjust selector to match chapter list links on the novel page
         local chNodes = doc:select(".chapter-list a, .wp-manga-chapter a, #chapterlist a, .eplister a")
         for i = chNodes:size() - 1, 0, -1 do
             local ch = chNodes:get(i)
@@ -76,11 +92,9 @@ end
 
 local function getPassage(chapterURL)
     local doc = GETDocument(expandURL(chapterURL))
-    -- Adjust selector to match the main chapter text container
     local content = doc:selectFirst(".chapter-content, .reading-content, .entry-content, #chapter-content")
     if not content then return "Chapter content not found." end
 
-    -- Remove common clutter elements
     content:select("script, style, .ads, .advertisement, .sharedaddy"):remove()
     return pageOfElem(content, true)
 end
@@ -95,7 +109,7 @@ return {
     chapterType = ChapterType.HTML,
 
     listings = {
-        Listing("All Novels", true, getListing)
+        Listing("Recommended", true, getListing)
     },
 
     search = search,
