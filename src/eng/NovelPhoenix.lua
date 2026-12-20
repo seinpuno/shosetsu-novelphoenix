@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.0.6","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.7","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -62,6 +62,8 @@ end
 local function parseListings(doc)
     local novels = {}
     local seen = {}
+    if not doc then return AsList(novels) end
+
     local nodes = doc:select("article a[href*='/novel/'], .novel-item a[href*='/novel/'], .novel-list a[href*='/novel/'], a[href*='/novel/']")
 
     for i = 0, nodes:size() - 1 do
@@ -104,29 +106,23 @@ end
 
 local function search(data)
     local query = trim(data[QUERY] or "")
+    if query == "" then return AsList({}) end
+
     local page = data[PAGE] or 1
     local encoded = urlEncode(query)
-
     local url = baseURL .. "/search?q=" .. encoded
     if page > 1 then
         url = url .. "&page=" .. page
     end
 
-    local ok, doc = pcall(GETDocument, url)
-    if ok and doc then
-        local results = parseListings(doc)
-        if results and results:size() > 0 then
-            return results
-        end
+    local doc = GETDocument(url)
+    local results = parseListings(doc)
+    if results and results:size() > 0 then
+        return results
     end
 
     local fallbackURL = baseURL .. "/?s=" .. encoded .. "&page=" .. page
-    local fbOk, fbDoc = pcall(GETDocument, fallbackURL)
-    if fbOk and fbDoc then
-        return parseListings(fbDoc)
-    end
-
-    return AsList({})
+    return parseListings(GETDocument(fallbackURL))
 end
 
 local function parseNovel(novelURL, loadChapters)
