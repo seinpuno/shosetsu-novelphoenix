@@ -77,16 +77,13 @@ local function buildFilters()
     if type(DropdownFilter) ~= "function" then
         return nil
     end
-    local filters = {
+    return {
         DropdownFilter(SORT_ID, "Sort By", labelsOf(SORT_OPTIONS)),
         DropdownFilter(STATUS_ID, "Status", labelsOf(STATUS_OPTIONS)),
         DropdownFilter(GENRE_ID, "Genre / Tag", labelsOf(GENRE_OPTIONS))
     }
-    if type(Filter) == "function" then
-        return Filter(filters)
-    end
-    return filters
 end
+
 
 local function shrinkURL(url)
     if not url then return "" end
