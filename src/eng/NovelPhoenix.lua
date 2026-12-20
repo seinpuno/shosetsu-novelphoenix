@@ -1,34 +1,6 @@
--- {"id":984321,"ver":"1.1.0","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.1.2","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
-
-local SORT_ID = 1
-local STATUS_ID = 2
-local GENRE_ID = 3
-
-local SORT_OPTIONS = {
-    { label = "Default", param = "" },
-    { label = "Popular / Rank", param = "popular" },
-    { label = "Latest Updates", param = "latest" },
-    { label = "Views", param = "views" },
-    { label = "Rating", param = "rating" }
-}
-
-local STATUS_OPTIONS = {
-    { label = "All", param = "" },
-    { label = "Ongoing", param = "ongoing" },
-    { label = "Completed", param = "completed" }
-}
-
-local GENRE_OPTIONS = {
-    { label = "All", slug = "" },
-    { label = "Action", slug = "action" },
-    { label = "Adventure", slug = "adventure" },
-    { label = "Fantasy", slug = "fantasy" },
-    { label = "System", slug = "system" },
-    { label = "Romance", slug = "romance" },
-    { label = "Sci-Fi", slug = "sci-fi" }
-}
 
 local function trim(s)
     if not s then return "" end
@@ -64,26 +36,6 @@ local function makeListing(name, isIncrementing, fn)
     end
     return { name = name, isIncrementing = isIncrementing, fn = fn }
 end
-
-local function labelsOf(opts)
-    local out = {}
-    for i, item in ipairs(opts) do
-        out[i] = item.label
-    end
-    return out
-end
-
-local function buildFilters()
-    if type(DropdownFilter) ~= "function" then
-        return nil
-    end
-    return {
-        DropdownFilter(SORT_ID, "Sort By", labelsOf(SORT_OPTIONS)),
-        DropdownFilter(STATUS_ID, "Status", labelsOf(STATUS_OPTIONS)),
-        DropdownFilter(GENRE_ID, "Genre / Tag", labelsOf(GENRE_OPTIONS))
-    }
-end
-
 
 local function shrinkURL(url)
     if not url then return "" end
@@ -201,51 +153,16 @@ local function getUpdates(data)
     return parseListings(GETDocument(pagedURL("/updates", page, nil)))
 end
 
-local function readFilterIndex(data, id, maxLen)
-    if not data then return 0 end
-    local val = data[id]
-    if type(val) == "number" then
-        if val >= 0 and val < maxLen then return val end
-    end
-    return 0
-end
-
 local function search(data)
     local qKey = QUERY or "query"
     local pKey = PAGE or "page"
     local query = trim((data and data[qKey]) or "")
+    if query == "" then return toList({}) end
+
     local page = (data and data[pKey]) or 1
-
-    local sortIdx = readFilterIndex(data, SORT_ID, #SORT_OPTIONS) + 1
-    local statusIdx = readFilterIndex(data, STATUS_ID, #STATUS_OPTIONS) + 1
-    local genreIdx = readFilterIndex(data, GENRE_ID, #GENRE_OPTIONS) + 1
-
-    local sortParam = SORT_OPTIONS[sortIdx] and SORT_OPTIONS[sortIdx].param or ""
-    local statusParam = STATUS_OPTIONS[statusIdx] and STATUS_OPTIONS[statusIdx].param or ""
-    local genreSlug = GENRE_OPTIONS[genreIdx] and GENRE_OPTIONS[genreIdx].slug or ""
-
-    local parts = {}
-    if query ~= "" then
-        table.insert(parts, "keyword=" .. urlEncode(query))
-        table.insert(parts, "type=title")
-    end
-    if sortParam ~= "" then
-        table.insert(parts, "sort=" .. urlEncode(sortParam))
-    end
-    if statusParam ~= "" then
-        table.insert(parts, "status=" .. urlEncode(statusParam))
-    end
-    if genreSlug ~= "" then
-        table.insert(parts, "genre=" .. urlEncode(genreSlug))
-    end
+    local url = baseURL .. "/search?keyword=" .. urlEncode(query) .. "&type=title"
     if page > 1 then
-        table.insert(parts, "page=" .. page)
-    end
-
-    local path = (query == "" and genreSlug ~= "") and ("/genre/" .. genreSlug) or "/search"
-    local url = baseURL .. path
-    if #parts > 0 then
-        url = url .. "?" .. table.concat(parts, "&")
+        url = url .. "&page=" .. page
     end
 
     return parseListings(GETDocument(url))
@@ -385,10 +302,5 @@ local ext = {
     shrinkURL = shrinkURL,
     expandURL = expandURL
 }
-
-local filters = buildFilters()
-if filters then
-    ext.searchFilters = filters
-end
 
 return ext
