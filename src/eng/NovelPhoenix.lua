@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.0.7","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.8","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -100,8 +100,7 @@ end
 local function getListing(data)
     local page = data[PAGE] or 1
     local url = page == 1 and (baseURL .. "/") or (baseURL .. "/?page=" .. page)
-    local doc = GETDocument(url)
-    return parseListings(doc)
+    return parseListings(GETDocument(url))
 end
 
 local function search(data)
@@ -109,20 +108,12 @@ local function search(data)
     if query == "" then return AsList({}) end
 
     local page = data[PAGE] or 1
-    local encoded = urlEncode(query)
-    local url = baseURL .. "/search?q=" .. encoded
+    local url = baseURL .. "/search?keyword=" .. urlEncode(query) .. "&type=title"
     if page > 1 then
         url = url .. "&page=" .. page
     end
 
-    local doc = GETDocument(url)
-    local results = parseListings(doc)
-    if results and results:size() > 0 then
-        return results
-    end
-
-    local fallbackURL = baseURL .. "/?s=" .. encoded .. "&page=" .. page
-    return parseListings(GETDocument(fallbackURL))
+    return parseListings(GETDocument(url))
 end
 
 local function parseNovel(novelURL, loadChapters)
