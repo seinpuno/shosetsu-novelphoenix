@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.1.3","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.1.4","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -145,12 +145,12 @@ end
 
 local function getRankings(data)
     local page = (data and data[PAGE or "page"]) or 1
-    return parseListings(GETDocument(pagedURL("/genre-all/sort-popular/status-all/all-novel", page, nil)))
+    return parseListings(GETDocument(pagedURL("/ranking", page, nil)))
 end
 
 local function getUpdates(data)
     local page = (data and data[PAGE or "page"]) or 1
-    return parseListings(GETDocument(pagedURL("/genre-all/sort-updated/status-all/all-novel", page, nil)))
+    return parseListings(GETDocument(pagedURL("/latest-release-novels", page, nil)))
 end
 
 local function search(data)
@@ -223,84 +223,3 @@ local function parseNovel(novelURL, loadChapters)
                         chTitle = noText .. " " .. titleText
                     elseif noText ~= "" then
                         chTitle = noText
-                    elseif titleText ~= "" then
-                        chTitle = titleText
-                    else
-                        chTitle = trim(a:text())
-                    end
-
-                    table.insert(chapters, NovelChapter {
-                        order = #chapters + 1,
-                        title = chTitle ~= "" and chTitle or ("Chapter " .. (#chapters + 1)),
-                        link = key
-                    })
-                    addedOnPage = addedOnPage + 1
-                end
-            end
-
-            if addedOnPage == 0 then
-                break
-            end
-
-            local nextLink = chDoc:selectFirst("a[rel='next'], a[href*='page=" .. (page + 1) .. "']")
-            if not nextLink then
-                break
-            end
-
-            page = page + 1
-        end
-
-        info:setChapters(toList(chapters))
-    end
-
-    return info
-end
-
-local function getPassage(chapterURL)
-    local doc = GETDocument(expandURL(chapterURL))
-    local content = doc:selectFirst("#chapter-container, .chapter-content, #chapter-content, .reading-content")
-    if not content then
-        content = doc:selectFirst("article .content, main article, main, article")
-    end
-    if not content then
-        return "Chapter content not found."
-    end
-
-    content:select("script, style, noscript, nav, header, footer, iframe, svg, button, select, form, input, .ads, .advertisement, .comments, .chapter-nav, .reader-controls, [class*='scroll'], [id*='scroll']"):remove()
-
-    local blocks = content:select("a, div, span, p")
-    for i = 0, blocks:size() - 1 do
-        local el = blocks:get(i)
-        local t = trim(el:text()):lower()
-        if t == "[ ... words ]" or t == "restore scroll position" or t == "settings" then
-            el:remove()
-        end
-    end
-
-    return pageOfElem(content, true)
-end
-
-local ext = {
-    id = 984321,
-    name = "NovelPhoenix",
-    baseURL = baseURL,
-    imageURL = baseURL .. "/favicon.ico",
-    hasSearch = true,
-    isSearchIncrementing = true,
-    chapterType = ChapterType.HTML,
-
-    listings = {
-        makeListing("Recommended", true, getRecommended),
-        makeListing("Browse", true, getBrowse),
-        makeListing("Rankings", true, getRankings),
-        makeListing("Updates", true, getUpdates)
-    },
-
-    search = search,
-    parseNovel = parseNovel,
-    getPassage = getPassage,
-    shrinkURL = shrinkURL,
-    expandURL = expandURL
-}
-
-return ext
