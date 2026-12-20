@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.1.2","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.1.3","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -140,17 +140,17 @@ end
 
 local function getBrowse(data)
     local page = (data and data[PAGE or "page"]) or 1
-    return parseListings(GETDocument(pagedURL("/browse", page, nil)))
+    return parseListings(GETDocument(pagedURL("/genre-all/sort-new/status-all/all-novel", page, nil)))
 end
 
 local function getRankings(data)
     local page = (data and data[PAGE or "page"]) or 1
-    return parseListings(GETDocument(pagedURL("/rankings", page, nil)))
+    return parseListings(GETDocument(pagedURL("/genre-all/sort-popular/status-all/all-novel", page, nil)))
 end
 
 local function getUpdates(data)
     local page = (data and data[PAGE or "page"]) or 1
-    return parseListings(GETDocument(pagedURL("/updates", page, nil)))
+    return parseListings(GETDocument(pagedURL("/genre-all/sort-updated/status-all/all-novel", page, nil)))
 end
 
 local function search(data)
