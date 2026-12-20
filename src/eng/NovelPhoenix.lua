@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.1.6","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.1.7","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -153,15 +153,15 @@ local function getUpdates(data)
     return parseListings(GETDocument(pagedURL("/latest-release-novels", page, nil)))
 end
 
--- Filter IDs (0-indexed for Shosetsu)
-local FILTER_SEARCH_TYPE = 0
-local FILTER_SORT = 1
-local FILTER_STATUS = 2
-local FILTER_RATING = 3
-local FILTER_CH_MIN = 4
-local FILTER_CH_MAX = 5
-local FILTER_GENRES = 6
-local FILTER_TAGS = 7
+-- Filter IDs (0 = QUERY, 1 = PAGE are reserved in Shosetsu)
+local FILTER_SEARCH_TYPE = 2
+local FILTER_SORT = 3
+local FILTER_STATUS = 4
+local FILTER_RATING = 5
+local FILTER_CH_MIN = 6
+local FILTER_CH_MAX = 7
+local FILTER_GENRES = 8
+local FILTER_TAGS = 9
 
 local SEARCH_TYPES = { "Title", "Author" }
 local SEARCH_TYPE_VALS = { "title", "author" }
@@ -185,7 +185,6 @@ local function search(data)
     local query = trim((data and data[qKey]) or "")
     local page = (data and data[pKey]) or 1
 
-    -- If user typed a keyword, use /search with Title or Author
     if query ~= "" then
         local stIdx = (data and data[FILTER_SEARCH_TYPE]) or 0
         local stVal = SEARCH_TYPE_VALS[stIdx + 1] or "title"
@@ -196,7 +195,6 @@ local function search(data)
         return parseListings(GETDocument(url))
     end
 
-    -- Otherwise use /search-adv with filters
     local sortIdx = (data and data[FILTER_SORT]) or 0
     local statusIdx = (data and data[FILTER_STATUS]) or 0
     local rating = trim((data and data[FILTER_RATING]) or "0")
