@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.1.4","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.1.5","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -153,18 +153,80 @@ local function getUpdates(data)
     return parseListings(GETDocument(pagedURL("/latest-release-novels", page, nil)))
 end
 
+-- Filter IDs
+local FILTER_SEARCH_TYPE = 1
+local FILTER_SORT = 2
+local FILTER_STATUS = 3
+local FILTER_RATING = 4
+local FILTER_CH_MIN = 5
+local FILTER_CH_MAX = 6
+local FILTER_GENRES = 7
+local FILTER_TAGS = 8
+
+local SEARCH_TYPES = { "Title", "Author" }
+local SEARCH_TYPE_VALS = { "title", "author" }
+
+local SORT_NAMES = { "Trending" }
+local SORT_VALS = { "trending" }
+
+local STATUS_NAMES = { "All" }
+local STATUS_VALS = { "0" }
+
+local function appendCSVIds(params, key, csv)
+    if not csv or csv == "" then return end
+    for id in tostring(csv):gmatch("(%d+)") do
+        table.insert(params, key .. "=" .. id)
+    end
+end
+
 local function search(data)
     local qKey = QUERY or "query"
     local pKey = PAGE or "page"
     local query = trim((data and data[qKey]) or "")
-    if query == "" then return toList({}) end
-
     local page = (data and data[pKey]) or 1
-    local url = baseURL .. "/search?keyword=" .. urlEncode(query) .. "&type=title"
-    if page > 1 then
-        url = url .. "&page=" .. page
+
+    -- If user typed a keyword, use /search with Title or Author
+    if query ~= "" then
+        local stIdx = (data and data[FILTER_SEARCH_TYPE]) or 0
+        local stVal = SEARCH_TYPE_VALS[stIdx + 1] or "title"
+        local url = baseURL .. "/search?keyword=" .. urlEncode(query) .. "&type=" .. stVal
+        if page > 1 then
+            url = url .. "&page=" .. page
+        end
+        return parseListings(GETDocument(url))
     end
 
+    -- Otherwise use /search-adv with filters
+    local sortIdx = (data and data[FILTER_SORT]) or 0
+    local statusIdx = (data and data[FILTER_STATUS]) or 0
+    local rating = trim((data and data[FILTER_RATING]) or "0")
+    local chMin = trim((data and data[FILTER_CH_MIN]) or "0")
+    local chMax = trim((data and data[FILTER_CH_MAX]) or "15000")
+    local genresCSV = trim((data and data[FILTER_GENRES]) or "")
+    local tagsCSV = trim((data and data[FILTER_TAGS]) or "")
+
+    local params = {
+        "ctgcon=and",
+        "country_id=-1",
+        "content_rating=-1",
+        "latest_release_date=-1",
+        "ratcon=min",
+        "rating=" .. (rating ~= "" and rating or "0"),
+        "status=" .. (STATUS_VALS[statusIdx + 1] or "0"),
+        "sort=" .. (SORT_VALS[sortIdx + 1] or "trending"),
+        "chapter_min=" .. (chMin ~= "" and chMin or "0"),
+        "chapter_max=" .. (chMax ~= "" and chMax or "15000"),
+        "tagcon=and"
+    }
+
+    appendCSVIds(params, "categories%5B%5D", genresCSV)
+    appendCSVIds(params, "tags%5B%5D", tagsCSV)
+
+    if page > 1 then
+        table.insert(params, "page=" .. page)
+    end
+
+    local url = baseURL .. "/search-adv?" .. table.concat(params, "&")
     return parseListings(GETDocument(url))
 end
 
@@ -280,6 +342,17 @@ local function getPassage(chapterURL)
     return pageOfElem(content, true)
 end
 
+local searchFilters = {
+    DropdownFilter(FILTER_SEARCH_TYPE, "Search By", SEARCH_TYPES),
+    DropdownFilter(FILTER_SORT, "Sort Results", SORT_NAMES),
+    DropdownFilter(FILTER_STATUS, "Status", STATUS_NAMES),
+    TextFilter(FILTER_RATING, "Min Rating (e.g. 0, 3, 4)"),
+    TextFilter(FILTER_CH_MIN, "Min Chapters (default 0)"),
+    TextFilter(FILTER_CH_MAX, "Max Chapters (default 15000)"),
+    TextFilter(FILTER_GENRES, "Genre IDs (comma-separated, e.g. 3,6)"),
+    TextFilter(FILTER_TAGS, "Tag IDs (comma-separated, e.g. 157)")
+}
+
 local ext = {
     id = 984321,
     name = "NovelPhoenix",
@@ -296,6 +369,7 @@ local ext = {
         makeListing("Updates", true, getUpdates)
     },
 
+    searchFilters = searchFilters,
     search = search,
     parseNovel = parseNovel,
     getPassage = getPassage,
