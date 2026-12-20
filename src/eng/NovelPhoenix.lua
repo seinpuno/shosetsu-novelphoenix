@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.1.5","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.1.6","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -153,15 +153,15 @@ local function getUpdates(data)
     return parseListings(GETDocument(pagedURL("/latest-release-novels", page, nil)))
 end
 
--- Filter IDs
-local FILTER_SEARCH_TYPE = 1
-local FILTER_SORT = 2
-local FILTER_STATUS = 3
-local FILTER_RATING = 4
-local FILTER_CH_MIN = 5
-local FILTER_CH_MAX = 6
-local FILTER_GENRES = 7
-local FILTER_TAGS = 8
+-- Filter IDs (0-indexed for Shosetsu)
+local FILTER_SEARCH_TYPE = 0
+local FILTER_SORT = 1
+local FILTER_STATUS = 2
+local FILTER_RATING = 3
+local FILTER_CH_MIN = 4
+local FILTER_CH_MAX = 5
+local FILTER_GENRES = 6
+local FILTER_TAGS = 7
 
 local SEARCH_TYPES = { "Title", "Author" }
 local SEARCH_TYPE_VALS = { "title", "author" }
