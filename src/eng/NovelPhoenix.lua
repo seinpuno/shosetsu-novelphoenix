@@ -1,10 +1,19 @@
--- {"id":984321,"ver":"1.0.5","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.6","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
 local function trim(s)
     if not s then return "" end
     return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function urlEncode(str)
+    if not str then return "" end
+    str = str:gsub("\n", "\r\n")
+    str = str:gsub("([^%w %-%_%.%~])", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end)
+    return str:gsub(" ", "+")
 end
 
 local function shrinkURL(url)
@@ -53,19 +62,19 @@ end
 local function parseListings(doc)
     local novels = {}
     local seen = {}
-    local nodes = doc:select("a[href*='/novel/']")
+    local nodes = doc:select("article a[href*='/novel/'], .novel-item a[href*='/novel/'], .novel-list a[href*='/novel/'], a[href*='/novel/']")
 
     for i = 0, nodes:size() - 1 do
         local a = nodes:get(i)
         local href = trim(a:attr("href"))
-        if href ~= "" and not href:find("/chapter") then
-            local key = shrinkURL(href)
-            if not seen[key] then
+        if href ~= "" and not href:find("/chapter") and not href:find("#") then
+            local key = shrinkURL(href):gsub("/+$", "")
+            if key ~= "/novel" and not seen[key] then
                 local titleEl = a:selectFirst("h1, h2, h3, h4, .title, .novel-title")
                 local title = trim(titleEl and titleEl:text() or (a:attr("title") ~= "" and a:attr("title") or a:text()))
                 title = title:gsub("^%d+%s+", "")
 
-                if title ~= "" and #title > 1 then
+                if title ~= "" and #title > 1 and not title:lower():find("^chapter%s+%d+") then
                     seen[key] = true
                     local parent = a:parent()
                     local cover = pickCover(a)
@@ -96,9 +105,28 @@ end
 local function search(data)
     local query = trim(data[QUERY] or "")
     local page = data[PAGE] or 1
-    local url = baseURL .. "/?s=" .. query:gsub("%s+", "+") .. "&page=" .. page
-    local doc = GETDocument(url)
-    return parseListings(doc)
+    local encoded = urlEncode(query)
+
+    local url = baseURL .. "/search?q=" .. encoded
+    if page > 1 then
+        url = url .. "&page=" .. page
+    end
+
+    local ok, doc = pcall(GETDocument, url)
+    if ok and doc then
+        local results = parseListings(doc)
+        if results and results:size() > 0 then
+            return results
+        end
+    end
+
+    local fallbackURL = baseURL .. "/?s=" .. encoded .. "&page=" .. page
+    local fbOk, fbDoc = pcall(GETDocument, fallbackURL)
+    if fbOk and fbDoc then
+        return parseListings(fbDoc)
+    end
+
+    return AsList({})
 end
 
 local function parseNovel(novelURL, loadChapters)
@@ -175,7 +203,6 @@ local function parseNovel(novelURL, loadChapters)
                 break
             end
 
-            -- Check if there is a link to the next page
             local nextLink = chDoc:selectFirst("a[rel='next'], a[href*='page=" .. (page + 1) .. "']")
             if not nextLink then
                 break
@@ -192,15 +219,25 @@ end
 
 local function getPassage(chapterURL)
     local doc = GETDocument(expandURL(chapterURL))
-    local content = doc:selectFirst(".chapter-content, #chapter-container, .reading-content, #chapter-content, article .content, main article")
+    local content = doc:selectFirst("#chapter-container, .chapter-content, #chapter-content, .reading-content")
     if not content then
-        content = doc:selectFirst("main, article")
+        content = doc:selectFirst("article .content, main article, main, article")
     end
     if not content then
         return "Chapter content not found."
     end
 
-    content:select("script, style, noscript, nav, header, footer, iframe, .ads, .advertisement, .comments"):remove()
+    content:select("script, style, noscript, nav, header, footer, iframe, svg, button, select, form, input, .ads, .advertisement, .comments, .chapter-nav, .reader-controls, [class*='scroll'], [id*='scroll']"):remove()
+
+    local blocks = content:select("a, div, span, p")
+    for i = 0, blocks:size() - 1 do
+        local el = blocks:get(i)
+        local t = trim(el:text()):lower()
+        if t == "[ ... words ]" or t == "restore scroll position" or t == "settings" then
+            el:remove()
+        end
+    end
+
     return pageOfElem(content, true)
 end
 
