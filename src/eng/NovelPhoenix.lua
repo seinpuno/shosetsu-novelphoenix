@@ -1,4 +1,4 @@
--- {"id":984321,"ver":"1.0.8","libVer":"1.0.0","author":"Custom","dep":[]}
+-- {"id":984321,"ver":"1.0.9","libVer":"1.0.0","author":"Custom","dep":[]}
 
 local baseURL = "https://novelphoenix.com"
 
@@ -9,20 +9,35 @@ end
 
 local function urlEncode(str)
     if not str then return "" end
-    str = str:gsub("\n", "\r\n")
+    str = tostring(str):gsub("\n", "\r\n")
     str = str:gsub("([^%w %-%_%.%~])", function(c)
         return string.format("%%%02X", string.byte(c))
     end)
     return str:gsub(" ", "+")
 end
 
+local function toList(tbl)
+    if type(AsList) == "function" then
+        return AsList(tbl)
+    end
+    return tbl
+end
+
+local function makeNovel(fields)
+    if type(Novel) == "function" then
+        return Novel(fields)
+    end
+    return fields
+end
+
 local function shrinkURL(url)
     if not url then return "" end
-    return url:gsub("^https?://[^/]+", "")
+    return tostring(url):gsub("^https?://[^/]+", "")
 end
 
 local function expandURL(url)
     if not url or url == "" then return "" end
+    url = tostring(url)
     if url:sub(1, 4) == "http" then return url end
     if url:sub(1, 2) == "//" then return "https:" .. url end
     if url:sub(1, 1) ~= "/" then url = "/" .. url end
@@ -31,7 +46,7 @@ end
 
 local function isValidCover(url)
     if not url or url == "" then return false end
-    local lower = url:lower()
+    local lower = tostring(url):lower()
     if lower:find("data:image") == 1 then return false end
     if lower:find("favicon") or lower:find("logo") or lower:find("placeholder") then return false end
     return true
@@ -62,7 +77,7 @@ end
 local function parseListings(doc)
     local novels = {}
     local seen = {}
-    if not doc then return AsList(novels) end
+    if not doc then return toList(novels) end
 
     local nodes = doc:select("article a[href*='/novel/'], .novel-item a[href*='/novel/'], .novel-list a[href*='/novel/'], a[href*='/novel/']")
 
@@ -84,36 +99,39 @@ local function parseListings(doc)
                         cover = pickCover(parent)
                     end
 
-                    table.insert(novels, Novel {
+                    table.insert(novels, makeNovel({
                         title = title,
                         link = key,
                         imageURL = cover
-                    })
+                    }))
                 end
             end
         end
     end
 
-    return AsList(novels)
+    return toList(novels)
 end
 
 local function getListing(data)
-    local page = data[PAGE] or 1
+    local page = (data and data[PAGE]) or 1
     local url = page == 1 and (baseURL .. "/") or (baseURL .. "/?page=" .. page)
     return parseListings(GETDocument(url))
 end
 
 local function search(data)
-    local query = trim(data[QUERY] or "")
-    if query == "" then return AsList({}) end
+    local qKey = QUERY or "query"
+    local pKey = PAGE or "page"
+    local query = trim((data and data[qKey]) or "")
+    if query == "" then return toList({}) end
 
-    local page = data[PAGE] or 1
+    local page = (data and data[pKey]) or 1
     local url = baseURL .. "/search?keyword=" .. urlEncode(query) .. "&type=title"
     if page > 1 then
         url = url .. "&page=" .. page
     end
 
-    return parseListings(GETDocument(url))
+    local doc = GETDocument(url)
+    return parseListings(doc)
 end
 
 local function parseNovel(novelURL, loadChapters)
@@ -198,7 +216,7 @@ local function parseNovel(novelURL, loadChapters)
             page = page + 1
         end
 
-        info:setChapters(AsList(chapters))
+        info:setChapters(toList(chapters))
     end
 
     return info
